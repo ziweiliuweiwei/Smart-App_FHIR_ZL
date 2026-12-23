@@ -30,6 +30,8 @@
     ul { margin: 1rem 0 0; padding: 0; list-style: none }
     li { display: grid; grid-template-columns: 1fr 1fr 9rem; gap: .3rem; align-items: baseline; border-top: 1px solid #dce6ea; padding: 1rem 0 }
     li:last-child { padding-bottom: 0 }
+    .reading-number { font-size: 1.15em; font-variant-numeric: tabular-nums }
+    .reading-unit { color: #486170; font-size: .9em; font-weight: 500; white-space: nowrap }
     time { text-align: right }
     #status:not(:empty), #message:not(:empty) { margin-top: 1rem }
     @media (max-width: 36rem) {
@@ -141,17 +143,46 @@
       return item?.effectiveDateTime || item?.issued || "";
     }
 
+    const resultNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+
+    // Format a quantity for display, keeping its comparison sign when present.
+    function formatValue(quantity) {
+      const rounded = resultNumber.format(quantity.value);
+      const value = quantity.value !== 0 && Math.abs(quantity.value) < 0.1
+        ? String(quantity.value) : rounded;
+      return (quantity.comparator || "") + value;
+    }
+
+    // Show the familiar spelling of the UCUM pressure unit without converting it.
+    function displayUnit(unit) {
+      return unit === "mm[Hg]" ? "mmHg" : unit;
+    }
+
     // Read valueQuantity locally. Keep a zero value and show its unit beside it.
     function quantity(item) {
       const q = item?.valueQuantity;
       if (q?.value == null) return missing;
-      return [q.comparator, q.value, q.unit || q.code].join(" ").trim();
+      return { value: formatValue(q), unit: displayUnit(q.unit || q.code) };
     }
 
     // Fill one result row with its value and the date from the same observation.
-    function showRow(index, text, item) {
+    function showRow(index, reading, item) {
       const row = document.getElementById("rows").children[index];
-      row.querySelector("strong").textContent = text;
+      const result = row.querySelector("strong");
+      if (typeof reading === "string") {
+        result.textContent = reading;
+      } else {
+        const value = document.createElement("span");
+        value.className = "reading-number";
+        value.textContent = reading.value;
+        result.replaceChildren(value);
+        if (reading.unit) {
+          const unit = document.createElement("span");
+          unit.className = "reading-unit";
+          unit.textContent = reading.unit;
+          result.append(" ", unit);
+        }
+      }
       const time = row.querySelector("time");
       const date = resultDate(item);
       if (date) {
@@ -185,14 +216,14 @@
       }
       const top = systolic?.valueQuantity;
       const bottom = diastolic?.valueQuantity;
-      const topUnit = top?.unit || top?.code;
-      const bottomUnit = bottom?.unit || bottom?.code;
+      const topUnit = displayUnit(top?.unit || top?.code);
+      const bottomUnit = displayUnit(bottom?.unit || bottom?.code);
       const compatible = !topUnit || !bottomUnit || topUnit === bottomUnit ||
         (top.code && top.code === bottom.code);
-      const text = top?.value != null && bottom?.value != null && compatible
-        ? (top.value + "/" + bottom.value + " " + (topUnit || bottomUnit || "")).trim()
+      const reading = top?.value != null && bottom?.value != null && compatible
+        ? { value: formatValue(top) + "/" + formatValue(bottom), unit: topUnit || bottomUnit }
         : missing;
-      showRow(1, text, panel || systolic);
+      showRow(1, reading, panel || systolic);
     }
 
     // Search all Observation pages for this SMART patient and the six LOINC
