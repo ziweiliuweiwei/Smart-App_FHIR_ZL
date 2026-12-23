@@ -141,11 +141,26 @@
       return item?.effectiveDateTime || item?.issued || "";
     }
 
+    const resultNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+
+    // Format a quantity for display, keeping its comparison sign when present.
+    function formatValue(quantity) {
+      const rounded = resultNumber.format(quantity.value);
+      const value = quantity.value !== 0 && Math.abs(quantity.value) < 0.1
+        ? String(quantity.value) : rounded;
+      return (quantity.comparator || "") + value;
+    }
+
+    // Show the familiar spelling of the UCUM pressure unit without converting it.
+    function displayUnit(unit) {
+      return unit === "mm[Hg]" ? "mmHg" : unit;
+    }
+
     // Read valueQuantity locally. Keep a zero value and show its unit beside it.
     function quantity(item) {
       const q = item?.valueQuantity;
       if (q?.value == null) return missing;
-      return [q.comparator, q.value, q.unit || q.code].join(" ").trim();
+      return [formatValue(q), displayUnit(q.unit || q.code)].join(" ").trim();
     }
 
     // Fill one result row with its value and the date from the same observation.
@@ -185,12 +200,12 @@
       }
       const top = systolic?.valueQuantity;
       const bottom = diastolic?.valueQuantity;
-      const topUnit = top?.unit || top?.code;
-      const bottomUnit = bottom?.unit || bottom?.code;
+      const topUnit = displayUnit(top?.unit || top?.code);
+      const bottomUnit = displayUnit(bottom?.unit || bottom?.code);
       const compatible = !topUnit || !bottomUnit || topUnit === bottomUnit ||
         (top.code && top.code === bottom.code);
       const text = top?.value != null && bottom?.value != null && compatible
-        ? (top.value + "/" + bottom.value + " " + (topUnit || bottomUnit || "")).trim()
+        ? (formatValue(top) + "/" + formatValue(bottom) + " " + (topUnit || bottomUnit || "")).trim()
         : missing;
       showRow(1, text, panel || systolic);
     }
